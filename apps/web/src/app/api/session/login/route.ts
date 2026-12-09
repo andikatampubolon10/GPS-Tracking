@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import type { LoginResponse } from '@gps/shared';
-import { callApi, clientIpFrom, errorMessage, REFRESH_COOKIE, refreshCookieOptions } from '@/lib/server/api';
+import { PUBLIC_API_URL, callApi, clientIpFrom, errorMessage, REFRESH_COOKIE, refreshCookieOptions } from '@/lib/server/api';
 
 /** Login admin. Refresh token disimpan di cookie httpOnly; access token dikembalikan ke browser. */
 export async function POST(req: Request) {
@@ -22,5 +22,6 @@ export async function POST(req: Request) {
     accessToken: data.accessToken,
     accessTokenExpiresAt: data.accessTokenExpiresAt,
     user: data.user,
+    apiUrl: PUBLIC_API_URL,
   });
 }

@@ -2,10 +2,13 @@ import { Module } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module';
 import { ConfigModule } from './config/config.module';
+import { CouriersModule } from './couriers/couriers.module';
 import { DbModule } from './db/db.module';
 import { HealthController } from './health/health.controller';
+import { LiveModule } from './live/live.module';
 import { LocationsModule } from './locations/locations.module';
 import { RedisModule } from './redis/redis.module';
+import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
@@ -15,7 +18,10 @@ import { RedisModule } from './redis/redis.module';
     // Batas default; endpoint auth memakai @Throttle sendiri.
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
     AuthModule,
+    LiveModule,
     LocationsModule,
+    CouriersModule,
+    UsersModule,
   ],
   controllers: [HealthController],
 })

@@ -3,6 +3,12 @@ import 'server-only';
 /** URL backend dari sisi server Next (route handler). */
 export const API_URL = process.env.API_URL ?? 'http://localhost:3000';
 
+/**
+ * URL backend yang dipanggil langsung dari browser (REST + Socket.IO). Dibaca saat runtime,
+ * sehingga image web yang sama bisa dipakai di host mana pun.
+ */
+export const PUBLIC_API_URL = process.env.PUBLIC_API_URL ?? API_URL;
+
 export const REFRESH_COOKIE = 'gps_refresh';
 
 const REFRESH_COOKIE_MAX_AGE = 60 * 24 * 60 * 60; // 60 hari, sama dengan REFRESH_TOKEN_TTL_DAYS di api

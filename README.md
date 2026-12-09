@@ -84,7 +84,15 @@ npx eas-cli@latest build --profile preview --platform android
 | POST | `/auth/consent` | Kurir menyetujui kebijakan tracking (UU PDP) |
 | GET | `/auth/me` | Profil user + `consentRequired` |
 | POST | `/locations/batch` | Kurir mengirim 1–100 titik. Titik tidak wajar dibuang, kiriman ulang dihitung sebagai duplikat |
+| GET | `/couriers/live` | Admin. Snapshot semua kurir aktif: online/offline, waktu data terakhir, posisi terakhir |
+| GET | `/couriers/:id/history?from=&to=` | Admin. Riwayat rute (ISO 8601, maks. 31 hari, maks. 40.000 titik) |
+| GET / POST | `/users` | Admin. Daftar akun (`?role=&q=`) / tambah akun |
+| PATCH | `/users/:id` | Admin. Ubah nama/telepon, aktifkan/nonaktifkan (sesi akun nonaktif dicabut) |
+| POST | `/users/:id/reset-password` | Admin. Ganti password dan cabut semua sesi akun itu |
 | GET | `/health` | Status database dan Redis |
+
+Realtime lewat Socket.IO namespace `/live` dengan access token admin di `auth.token`:
+`location:update` (posisi baru) dan `courier:status` (online/offline).
 
 ## Catatan desain
 
@@ -96,12 +104,15 @@ npx eas-cli@latest build --profile preview --platform android
 - **Bergerak vs diam (M-05).** GPS diminta tiap 5 detik. Task menyimpan titik tiap ~5 detik saat bergerak dan heartbeat tiap 60 detik saat diam ([sampling.ts](packages/shared/src/sampling.ts)). Interval GPS tidak bisa diubah saat aplikasi di background, sehingga penghematan saat diam ada di data dan jaringan, bukan di GPS.
 - **Antrian offline (M-06).** Titik masuk SQLite dulu, lalu dikirim per batch ≤ 100 pada setiap update lokasi. Unique key `(device_id, recorded_at)` di server membuat kiriman ulang aman.
 - **Validasi server (B-01).** Titik dari masa depan, lebih tua dari 7 hari, akurasi > 500 m, atau yang butuh kecepatan > 200 km/jam dibuang ([screen-points.ts](apps/api/src/locations/screen-points.ts)). Titik dengan akurasi 50–500 m tetap disimpan di riwayat tetapi tidak tampil di peta live.
-- **Posisi live (B-03).** Posisi terakhir disimpan di Redis `courier:{id}:last` dan event `events:location` dipublish secara atomik lewat skrip Lua; gateway Socket.IO di fase 3 berlangganan event ini.
+- **Posisi live (B-03).** Posisi terakhir disimpan di Redis `courier:{id}:last` dan event `events:location` dipublish secara atomik lewat skrip Lua; gateway Socket.IO berlangganan event ini dan meneruskannya ke room `admins`, sehingga api bisa dijalankan lebih dari satu instance.
+- **Status offline (B-04).** Kurir dianggap offline bila tidak ada data > 2 menit. Detektor di api memeriksa tiap 15 detik dan mengumumkan `courier:status` sekali per kurir. Push FCM untuk membangunkan aplikasi belum dikirim karena butuh project Firebase.
+- **Peta.** MapLibre GL dengan peta dasar [OpenFreeMap](https://openfreemap.org) (gratis, tanpa API key, data © OpenStreetMap). Browser admin memanggil api langsung di `PUBLIC_API_URL`.
 - **Versi kebijakan privasi.** Disimpan di `PRIVACY_POLICY_VERSION` (`@gps/shared`). Bila teks kebijakan di aplikasi berubah, naikkan versinya dan kurir akan diminta menyetujui ulang.
 
 ## Roadmap
 
 - [x] **Fase 1 — Fondasi:** monorepo, CI, auth, skema DB, kerangka UI web dan mobile
 - [x] **Fase 2 — Tracking mobile:** izin lokasi, foreground service, auto-start setelah boot, antrian SQLite, `POST /locations/batch`
-- [ ] **Fase 3 — Dashboard realtime:** Socket.IO + Redis, peta MapLibre, riwayat + playback, kelola akun, status offline + push FCM (B-04)
+- [x] **Fase 3 — Dashboard realtime:** Socket.IO + Redis, peta MapLibre, jejak 30 menit, riwayat + playback, kelola akun, status offline
+  - [ ] Push FCM saat kurir offline (B-04), menunggu project Firebase
 - [ ] **Fase 4 — Uji dan rilis:** uji di banyak merek HP, uji beban 500 perangkat, deployment VPS (Nginx, Let's Encrypt, backup)
