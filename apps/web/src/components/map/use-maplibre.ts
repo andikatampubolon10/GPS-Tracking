@@ -27,6 +27,8 @@ export function useMapLibre(container: RefObject<HTMLDivElement | null>) {
     void import('maplibre-gl')
       .then((maplibregl) => {
         if (disposed || !container.current) return;
+        // Worker disajikan dari public/ (lihat scripts/copy-maplibre-worker.mjs).
+        maplibregl.setWorkerUrl(`/maplibre-gl-worker.mjs?v=${maplibregl.getVersion()}`);
         const created = new maplibregl.Map({
           container: container.current,
           style: MAP_STYLE_URL,

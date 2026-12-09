@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# disalin dari maplibre-gl saat dev/build (scripts/copy-maplibre-worker.mjs)
+/public/maplibre-gl-worker.mjs
