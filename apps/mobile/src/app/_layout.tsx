@@ -27,7 +27,7 @@ function RootNavigator() {
         <Stack.Screen name="consent" />
       </Stack.Protected>
       <Stack.Protected guard={consented}>
-        <Stack.Screen name="index" />
+        <Stack.Screen name="(tabs)" />
         <Stack.Screen name="setup" />
       </Stack.Protected>
     </Stack>
