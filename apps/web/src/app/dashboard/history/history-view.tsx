@@ -322,7 +322,10 @@ function PlaybackMap({
 
   return (
     <>
-      <div ref={container} className="absolute inset-0" />
+      {/* maplibre memberi elemen peta position: relative, jadi ukurannya diatur pembungkus ini. */}
+      <div className="absolute inset-0">
+        <div ref={container} className="h-full w-full" />
+      </div>
       {error && (
         <div className="absolute inset-0 flex items-center justify-center bg-muted/60 text-sm text-muted-foreground">{error}</div>
       )}
