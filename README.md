@@ -51,6 +51,29 @@ pnpm db:generate      # buat migrasi baru setelah mengubah apps/api/src/db/schem
 API_URL=http://localhost:3000 bash scripts/smoke-auth.sh   # smoke test alur auth
 ```
 
+## Deploy ke VPS
+
+Stack produksi ada di [deploy/](deploy): PostgreSQL+TimescaleDB, Redis, api, web, dan Caddy (HTTPS otomatis dari Let's Encrypt). Port database dan Redis tidak dibuka ke internet.
+
+```bash
+# Di VPS (Ubuntu + Docker), kode di /opt/gps-tracking
+cd /opt/gps-tracking/deploy
+cp .env.example .env          # isi host dan rahasia acak
+docker compose up -d --build  # migrasi berjalan otomatis sebelum api start
+docker compose run --rm migrate node --import tsx src/db/seed.mts   # akun awal (sekali)
+docker builder prune -af      # bersihkan cache build agar disk tidak penuh
+```
+
+Tanpa domain sendiri, host bisa memakai sslip.io, misalnya `191-222-38-62.sslip.io` (web) dan `api.191-222-38-62.sslip.io` (API). Untuk update, kirim ulang kode lalu jalankan `docker compose up -d --build`.
+
+**Aplikasi mobile.** [apps/mobile/eas.json](apps/mobile/eas.json) berisi profil `preview` (APK mandiri untuk dibagikan ke HP uji coba) dan `development` (butuh Metro di laptop), keduanya mengarah ke API di VPS:
+
+```bash
+cd apps/mobile
+npx eas-cli@latest login
+npx eas-cli@latest build --profile preview --platform android
+```
+
 ## API
 
 | Method | Endpoint | Keterangan |

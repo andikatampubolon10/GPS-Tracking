@@ -1,0 +1,13 @@
+# Caddy mengambil dan memperpanjang sertifikat Let's Encrypt secara otomatis.
+
+# Dashboard admin
+{$WEB_HOST} {
+	encode zstd gzip
+	reverse_proxy web:3001
+}
+
+# API untuk aplikasi kurir
+{$API_HOST} {
+	encode zstd gzip
+	reverse_proxy api:3000
+}

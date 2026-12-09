@@ -1,0 +1,18 @@
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/.expo
+**/*.tsbuildinfo
+.git
+.github
+PRD
+deploy
+
+**/.env
+**/.env.*
+!**/.env.example
+
+# Image hanya butuh manifest mobile agar lockfile workspace tetap konsisten.
+apps/mobile/*
+!apps/mobile/package.json
