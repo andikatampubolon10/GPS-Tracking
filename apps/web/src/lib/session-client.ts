@@ -4,6 +4,8 @@ export interface ClientSession {
   accessToken: string;
   accessTokenExpiresAt: string;
   user: User;
+  /** URL backend untuk REST dan Socket.IO dari browser. */
+  apiUrl: string;
 }
 
 export class SessionError extends Error {

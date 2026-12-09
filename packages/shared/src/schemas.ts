@@ -103,6 +103,8 @@ export const listUsersQuerySchema = z.object({
   role: z.enum(ROLES).optional(),
   q: z.string().trim().max(120).optional(),
 });
+
+export const userIdParamSchema = z.object({ id: z.uuid() });
 export type ListUsersQuery = z.infer<typeof listUsersQuerySchema>;
 
 // ---------------------------------------------------------------------------
@@ -154,9 +156,8 @@ export type LocationBatchResponse = z.infer<typeof locationBatchResponseSchema>;
 // Dashboard (W-02..W-05, B-02)
 // ---------------------------------------------------------------------------
 
-export const liveCourierSchema = z.object({
-  courierId: z.uuid(),
-  name: z.string(),
+/** Posisi terakhir kurir yang cukup akurat untuk ditampilkan di peta. */
+export const livePositionSchema = z.object({
   lat: z.number(),
   lng: z.number(),
   accuracy: z.number(),
@@ -164,8 +165,18 @@ export const liveCourierSchema = z.object({
   heading: z.number().nullable(),
   battery: z.number().nullable(),
   recordedAt: isoDateTime,
+});
+export type LivePosition = z.infer<typeof livePositionSchema>;
+
+/** Satu baris di panel kurir (W-03); `position` null bila kurir belum pernah mengirim lokasi. */
+export const liveCourierSchema = z.object({
+  courierId: z.uuid(),
+  name: z.string(),
+  phone: z.string().nullable(),
   online: z.boolean(),
-  lastSeenAt: isoDateTime,
+  /** Kapan data terakhir diterima server (termasuk titik yang tidak tampil di peta). */
+  lastSeenAt: isoDateTime.nullable(),
+  position: livePositionSchema.nullable(),
 });
 export type LiveCourier = z.infer<typeof liveCourierSchema>;
 
@@ -192,17 +203,15 @@ export const historyPointSchema = locationPointSchema.pick({
 });
 export type HistoryPoint = z.infer<typeof historyPointSchema>;
 
-/** Payload event `location:update` (server → web). */
-export const locationUpdateEventSchema = z.object({
-  courierId: z.uuid(),
-  lat: z.number(),
-  lng: z.number(),
-  accuracy: z.number(),
-  speed: z.number().nullable(),
-  heading: z.number().nullable(),
-  battery: z.number().nullable(),
-  recordedAt: isoDateTime,
+export const historyResponseSchema = z.object({
+  points: z.array(historyPointSchema),
+  /** true bila titik dipotong pada MAX_HISTORY_POINTS; persempit rentang waktunya. */
+  truncated: z.boolean(),
 });
+export type HistoryResponse = z.infer<typeof historyResponseSchema>;
+
+/** Payload event `location:update` (server → web). */
+export const locationUpdateEventSchema = livePositionSchema.extend({ courierId: z.uuid() });
 export type LocationUpdateEvent = z.infer<typeof locationUpdateEventSchema>;
 
 /** Payload event `courier:status` (server → web). */

@@ -54,7 +54,16 @@ export const REDIS_KEYS = {
   courierLastSeen: 'couriers:last_seen',
   /** Channel pub/sub untuk event lokasi antar instance. */
   locationChannel: 'events:location',
+  /** Channel pub/sub untuk perubahan status online/offline kurir. */
+  statusChannel: 'events:status',
+  /** Batas waktu terakhir yang sudah diperiksa detektor offline (epoch ms). */
+  offlineCursor: 'couriers:offline_cursor',
+  /** Kunci agar hanya satu instance api yang menjalankan detektor offline per putaran. */
+  offlineLock: 'couriers:offline_lock',
 } as const;
+
+/** Jumlah titik maksimum dalam satu respons riwayat (~2 hari pada interval 5 detik). */
+export const MAX_HISTORY_POINTS = 40_000;
 
 /** Event dan room Socket.IO. */
 export const SOCKET = {

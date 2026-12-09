@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import type { AuthTokens, User } from '@gps/shared';
-import { callApi, errorMessage, REFRESH_COOKIE, refreshCookieOptions } from '@/lib/server/api';
+import { PUBLIC_API_URL, callApi, errorMessage, REFRESH_COOKIE, refreshCookieOptions } from '@/lib/server/api';
 
 /** Tukar refresh token di cookie dengan access token baru (token dirotasi). */
 export async function POST() {
@@ -28,5 +28,6 @@ export async function POST() {
     accessToken: tokens.accessToken,
     accessTokenExpiresAt: tokens.accessTokenExpiresAt,
     user: me.data as User,
+    apiUrl: PUBLIC_API_URL,
   });
 }

@@ -97,7 +97,10 @@ services:
     image: gps-tracking-web:latest
     restart: unless-stopped
     environment:
+      # Dipanggil route handler Next di jaringan Docker.
       API_URL: http://api:3000
+      # Dipanggil langsung dari browser admin (REST + Socket.IO).
+      PUBLIC_API_URL: https://${API_HOST}
     mem_limit: 512m
     depends_on:
       api:
