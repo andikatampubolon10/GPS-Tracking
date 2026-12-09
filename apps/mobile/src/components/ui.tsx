@@ -25,7 +25,7 @@ export function Button({
   onPress: () => void;
   loading?: boolean;
   disabled?: boolean;
-  variant?: 'primary' | 'outline';
+  variant?: 'primary' | 'outline' | 'danger';
 }) {
   const outline = variant === 'outline';
   return (
@@ -35,7 +35,7 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        outline ? styles.buttonOutline : styles.buttonPrimary,
+        outline ? styles.buttonOutline : variant === 'danger' ? styles.buttonDanger : styles.buttonPrimary,
         (pressed || loading) && { opacity: 0.7 },
         disabled && { opacity: 0.4 },
       ]}
@@ -73,6 +73,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   buttonPrimary: { backgroundColor: colors.primary },
+  buttonDanger: { backgroundColor: colors.danger },
   buttonOutline: { borderWidth: 1, borderColor: colors.primary, backgroundColor: 'transparent' },
   buttonText: { color: colors.primaryText, fontSize: 16, fontWeight: '600' },
   label: { fontSize: 14, fontWeight: '500', color: colors.text, marginBottom: 6 },
