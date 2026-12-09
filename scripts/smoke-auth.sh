@@ -49,6 +49,21 @@ policy=$(node -p "require('./packages/shared/dist').PRIVACY_POLICY_VERSION")
 expect "$(post /auth/consent "{\"policyVersion\":\"$policy\"}" "$courier_access")" 200 "persetujuan kurir dicatat"
 expect "$(post /auth/consent "{\"policyVersion\":\"$policy\"}" "$admin_access")" 403 "admin tidak bisa memberi consent kurir"
 
+# --- Ingest lokasi (fase 2) ---
+batch=$(node -e '
+  const now = Date.now();
+  const p = (s, o = {}) => ({ lat: -6.2 + s * 1e-5, lng: 106.8, accuracy: 8, speed: 4, heading: 90, battery: 77,
+    recordedAt: new Date(now - (30 - s) * 1000).toISOString(), ...o });
+  process.stdout.write(JSON.stringify({ points: [p(0), p(5), p(10), p(15, { lat: -7.5 }), p(20, { accuracy: 900 })] }));
+')
+expect "$(post /locations/batch "$batch" "$courier_access")" 200 "ingest batch lokasi"
+[[ "$(json .accepted)" == 3 ]] || fail "harusnya 3 titik diterima: $(cat "$BODY")"
+[[ "$(json .rejected.length)" == 2 ]] || fail "harusnya 2 titik ditolak: $(cat "$BODY")"
+expect "$(post /locations/batch "$batch" "$courier_access")" 200 "kirim ulang batch yang sama"
+[[ "$(json .accepted)" == 0 && "$(json .duplicates)" == 3 ]] || fail "kirim ulang harus jadi duplikat: $(cat "$BODY")"
+expect "$(post /locations/batch "$batch" "$admin_access")" 403 "admin tidak bisa mengirim lokasi"
+expect "$(post /locations/batch '{"points":[]}' "$courier_access")" 400 "batch kosong ditolak"
+
 expect "$(post /auth/refresh "{\"refreshToken\":\"$courier_refresh\"}")" 200 "refresh token dirotasi"
 new_refresh=$(json .refreshToken)
 expect "$(post /auth/refresh "{\"refreshToken\":\"$courier_refresh\"}")" 401 "refresh token lama tidak bisa dipakai lagi"
