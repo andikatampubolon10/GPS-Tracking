@@ -60,7 +60,7 @@ Stack produksi ada di [deploy/](deploy): PostgreSQL+TimescaleDB, Redis, api, web
 cd /opt/gps-tracking/deploy
 cp .env.example .env          # isi host dan rahasia acak
 docker compose up -d --build  # migrasi berjalan otomatis sebelum api start
-docker compose run --rm migrate node --import tsx src/db/seed.mts   # akun awal (sekali)
+docker compose run --rm migrate node dist/db/seed.mjs   # akun awal (sekali)
 docker builder prune -af      # bersihkan cache build agar disk tidak penuh
 ```
 

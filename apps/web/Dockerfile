@@ -1,14 +1,15 @@
 # Build dari root repo: docker build -f apps/web/Dockerfile .
-FROM node:24-slim
 
+# --- Tahap build: dependensi lengkap, hasilnya output standalone Next ---
+FROM node:24-slim AS build
 ENV NEXT_TELEMETRY_DISABLED=1 \
     PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH
 RUN npm install -g pnpm@12.16.1
-
 WORKDIR /app
 
-COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+# Semua manifest workspace disalin agar lockfile tetap konsisten, tetapi hanya dependensi web yang dipasang.
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml .pnpmfile.cjs ./
 COPY packages/shared/package.json packages/shared/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
@@ -17,9 +18,17 @@ RUN pnpm install --frozen-lockfile --filter "@gps/web..."
 
 COPY packages/shared packages/shared
 COPY apps/web apps/web
-RUN pnpm --filter @gps/shared build && pnpm --filter @gps/web build
+RUN pnpm --filter @gps/shared build && NEXT_STANDALONE=1 pnpm --filter @gps/web build
 
-WORKDIR /app/apps/web
-ENV NODE_ENV=production
+# --- Tahap runtime: hanya server standalone dan aset statis ---
+FROM node:24-slim
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=3001 \
+    HOSTNAME=0.0.0.0
+WORKDIR /app
+COPY --from=build --chown=node:node /app/apps/web/.next/standalone ./
+COPY --from=build --chown=node:node /app/apps/web/.next/static ./apps/web/.next/static
+USER node
 EXPOSE 3001
-CMD ["pnpm", "exec", "next", "start", "-p", "3001", "-H", "0.0.0.0"]
+CMD ["node", "apps/web/server.js"]
