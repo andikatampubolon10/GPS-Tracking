@@ -1,7 +1,7 @@
 {
   "name": "@gps/mobile",
   "version": "0.1.0",
-  "main": "expo-router/entry",
+  "main": "index.ts",
   "dependencies": {
     "@gps/shared": "workspace:*",
     "expo": "~58.1.2",

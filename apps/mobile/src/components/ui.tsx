@@ -18,23 +18,26 @@ export function Button({
   title,
   onPress,
   loading,
+  disabled,
   variant = 'primary',
 }: {
   title: string;
   onPress: () => void;
   loading?: boolean;
+  disabled?: boolean;
   variant?: 'primary' | 'outline';
 }) {
   const outline = variant === 'outline';
   return (
     <Pressable
       accessibilityRole="button"
-      disabled={loading}
+      disabled={loading || disabled}
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
         outline ? styles.buttonOutline : styles.buttonPrimary,
         (pressed || loading) && { opacity: 0.7 },
+        disabled && { opacity: 0.4 },
       ]}
     >
       {loading ? (

@@ -1,5 +1,6 @@
 import type { User } from '@gps/shared';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { stopTracking } from '@/tracking/control';
 import * as api from './api';
 import { clearAuth, loadTokens, loadUser, saveUser } from './secure-storage';
 
@@ -45,6 +46,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch (err) {
         // Sesi ditolak server (dicabut, akun nonaktif): keluar. Error jaringan diabaikan.
         if (err instanceof api.ApiError && (err.status === 401 || err.status === 403)) {
+          await stopTracking().catch(() => {});
           await clearAuth();
           if (!cancelled) setState({ status: 'signedOut' });
         }
@@ -61,7 +63,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setState({ status: 'signedIn', user: res.user, consentRequired: res.consentRequired });
   }, []);
 
+  // M-03: tracking hanya berhenti saat logout. Sisa antrian dikirim dulu selagi token masih ada.
   const signOut = useCallback(async () => {
+    await stopTracking().catch(() => {});
     await api.logout();
     setState({ status: 'signedOut' });
   }, []);
