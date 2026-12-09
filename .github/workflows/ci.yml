@@ -76,5 +76,14 @@ jobs:
           for i in $(seq 1 30); do curl -sf localhost:3000/health && exit 0; sleep 1; done
           cat api.log; exit 1
       - run: bash scripts/smoke-auth.sh
+      - name: Cek data lokasi tersimpan di DB dan Redis
+        run: |
+          psql "$DATABASE_URL" -tAc "select count(*) from locations where ST_SRID(geom) = 4326" | grep -qx 3
+          courier_id=$(psql "$DATABASE_URL" -tAc "select id from users where email='kurir@example.com'")
+          node -e "
+            const { Redis } = require('ioredis');
+            const r = new Redis(process.env.REDIS_URL);
+            r.get('courier:' + process.argv[1] + ':last').then((v) => { console.log(v); process.exit(v ? 0 : 1); });
+          " "$courier_id"
       - if: failure()
         run: cat api.log || true
