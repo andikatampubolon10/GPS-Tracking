@@ -92,7 +92,7 @@ export default function SetupScreen() {
     setError(null);
     try {
       await startTracking();
-      router.replace('/');
+      router.replace('/(tabs)/index');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memulai tracking');
       setStarting(false);
