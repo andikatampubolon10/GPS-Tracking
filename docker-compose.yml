@@ -1,0 +1,40 @@
+# Layanan pendukung untuk development: `pnpm infra:up`.
+# Konfigurasi produksi (api, web, Nginx, Let's Encrypt, backup) dibuat di fase 4.
+name: gps-tracking
+
+services:
+  postgres:
+    # Image -ha sudah berisi TimescaleDB + PostGIS (lisensi community).
+    image: timescale/timescaledb-ha:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gps}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gps_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-gps}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/home/postgres/pgdata
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
+  redisdata:

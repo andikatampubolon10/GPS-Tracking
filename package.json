@@ -1,0 +1,25 @@
+{
+  "name": "gps-tracking",
+  "private": true,
+  "description": "Sistem GPS tracking kurir: aplikasi mobile Android, dashboard web realtime, dan backend API",
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "infra:up": "docker compose up -d postgres redis",
+    "infra:down": "docker compose down",
+    "db:generate": "pnpm --filter @gps/api db:generate",
+    "db:migrate": "pnpm --filter @gps/api db:migrate",
+    "db:seed": "pnpm --filter @gps/api db:seed"
+  },
+  "packageManager": "pnpm@12.16.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.14",
+    "typescript": "~6.0.3"
+  }
+}

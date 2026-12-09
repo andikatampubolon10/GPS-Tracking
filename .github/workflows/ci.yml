@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Build, typecheck, lint, test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+
+  db-smoke:
+    name: Migrasi DB + smoke test auth
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: timescale/timescaledb-ha:pg17
+        env:
+          POSTGRES_USER: gps
+          POSTGRES_PASSWORD: gps_ci_password
+          POSTGRES_DB: gps
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U gps -d gps"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 30
+    env:
+      DATABASE_URL: postgres://gps:gps_ci_password@localhost:5432/gps
+      REDIS_URL: redis://localhost:6379
+      JWT_ACCESS_SECRET: ci-only-secret-0123456789abcdefghijklmnop
+      SEED_ADMIN_EMAIL: admin@example.com
+      SEED_ADMIN_PASSWORD: admin12345
+      SEED_COURIER_EMAIL: kurir@example.com
+      SEED_COURIER_PASSWORD: kurir12345
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @gps/api... build
+      - run: pnpm db:migrate
+      # Kedua kali harus no-op: migrasi idempoten.
+      - run: pnpm db:migrate
+      - run: pnpm db:seed
+      - name: Cek hypertable TimescaleDB
+        run: |
+          psql "$DATABASE_URL" -tAc "select count(*) from timescaledb_information.hypertables where hypertable_name = 'locations'" | grep -qx 1
+      - name: Jalankan API
+        run: |
+          node apps/api/dist/main.js > api.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf localhost:3000/health && exit 0; sleep 1; done
+          cat api.log; exit 1
+      - run: bash scripts/smoke-auth.sh
+      - if: failure()
+        run: cat api.log || true

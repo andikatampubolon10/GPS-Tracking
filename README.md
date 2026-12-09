@@ -1,0 +1,78 @@
+# GPS Tracking Kurir
+
+Sistem pelacakan kurir realtime: aplikasi Android mengirim lokasi GPS tiap 5 detik, dan dashboard web menampilkan posisi semua kurir di peta secara live. Spesifikasi lengkap ada di [PRD/](PRD/).
+
+## Struktur monorepo
+
+| Folder | Isi | Stack |
+|---|---|---|
+| [apps/api](apps/api) | Backend: auth, ingest lokasi, realtime gateway | NestJS 12, Drizzle, PostgreSQL + PostGIS + TimescaleDB, Redis |
+| [apps/web](apps/web) | Dashboard admin | Next.js 16, Tailwind, shadcn/ui |
+| [apps/mobile](apps/mobile) | Aplikasi kurir (Android saja) | Expo SDK 58 (development build), Expo Router |
+| [packages/shared](packages/shared) | Skema Zod, tipe, dan konstanta bersama | Zod 4 |
+
+Tooling: pnpm workspaces + Turborepo. CI di [.github/workflows/ci.yml](.github/workflows/ci.yml).
+
+## Menjalankan secara lokal
+
+Prasyarat: Node 22+ (disarankan 24), pnpm 12, dan Docker.
+
+```bash
+pnpm install
+
+# 1. Database dan Redis
+pnpm infra:up
+
+# 2. Konfigurasi
+cp apps/api/.env.example apps/api/.env
+cp apps/web/.env.example apps/web/.env.local
+cp apps/mobile/.env.example apps/mobile/.env
+
+# 3. Migrasi dan akun awal (admin@example.com / admin12345, kurir@example.com / kurir12345)
+pnpm build --filter @gps/shared
+pnpm db:migrate
+pnpm db:seed
+
+# 4. Jalankan api (port 3000) dan web (port 3001)
+pnpm dev --filter @gps/api --filter @gps/web
+```
+
+Buka http://localhost:3001 lalu login sebagai admin.
+
+**Aplikasi mobile** membutuhkan development build karena memakai modul native, sehingga Expo Go tidak bisa dipakai. Dengan Android SDK terpasang, jalankan `pnpm --filter @gps/mobile android`. Alternatifnya, buat build lewat EAS (`npx eas-cli build --profile development --platform android`). Untuk HP fisik, isi `EXPO_PUBLIC_API_URL` dengan IP LAN komputer.
+
+### Perintah lain
+
+```bash
+pnpm typecheck        # semua paket
+pnpm lint
+pnpm test
+pnpm db:generate      # buat migrasi baru setelah mengubah apps/api/src/db/schema.ts
+API_URL=http://localhost:3000 bash scripts/smoke-auth.sh   # smoke test alur auth
+```
+
+## API (fase 1)
+
+| Method | Endpoint | Keterangan |
+|---|---|---|
+| POST | `/auth/login` | `client: "web"` hanya untuk admin, `client: "mobile"` hanya untuk kurir (wajib menyertakan `device`) |
+| POST | `/auth/refresh` | Refresh token dirotasi; token lama yang dipakai ulang setelah 60 detik mencabut semua sesi user |
+| POST | `/auth/logout` | Mencabut refresh token |
+| POST | `/auth/consent` | Kurir menyetujui kebijakan tracking (UU PDP) |
+| GET | `/auth/me` | Profil user + `consentRequired` |
+| GET | `/health` | Status database dan Redis |
+
+## Catatan desain
+
+- **Skema bersama.** Semua request dan response divalidasi dengan skema Zod dari `@gps/shared`. Di Nest 12, validasinya lewat `@Body({ schema })` dengan `StandardSchemaValidationPipe` global.
+- **Riwayat lokasi.** Tabel `locations` adalah hypertable TimescaleDB dengan chunk per hari dan kompresi untuk data lebih tua dari 7 hari. Unique key `(device_id, recorded_at)` membuat pengiriman ulang dari antrian offline idempoten. Kebijakan retensi menunggu keputusan; lihat [apps/api/drizzle/0002_timescale.sql](apps/api/drizzle/0002_timescale.sql).
+- **Sesi web.** Refresh token admin disimpan di cookie httpOnly oleh route handler Next (`/api/session/*`), sedangkan access token hanya ada di memori. Refresh antar tab diserialkan dengan Web Locks.
+- **Sesi mobile.** Token disimpan di SecureStore, yang dienkripsi dengan Android Keystore (M-01).
+- **Versi kebijakan privasi.** Disimpan di `PRIVACY_POLICY_VERSION` (`@gps/shared`). Bila teks kebijakan di aplikasi berubah, naikkan versinya dan kurir akan diminta menyetujui ulang.
+
+## Roadmap
+
+- [x] **Fase 1 — Fondasi:** monorepo, CI, auth, skema DB, kerangka UI web dan mobile
+- [ ] **Fase 2 — Tracking mobile:** izin lokasi, foreground service, auto-start setelah boot, antrian SQLite, `POST /locations/batch`
+- [ ] **Fase 3 — Dashboard realtime:** Socket.IO + Redis, peta MapLibre, riwayat + playback, kelola akun
+- [ ] **Fase 4 — Uji dan rilis:** uji di banyak merek HP, uji beban 500 perangkat, deployment VPS (Nginx, Let's Encrypt, backup)
