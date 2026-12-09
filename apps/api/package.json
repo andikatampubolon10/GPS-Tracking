@@ -4,7 +4,7 @@
   "private": true,
   "description": "Backend NestJS: auth, ingest lokasi, realtime gateway",
   "scripts": {
-    "build": "nest build",
+    "build": "nest build && tsc -p tsconfig.scripts.json",
     "dev": "nest start --watch",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",

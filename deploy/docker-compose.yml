@@ -65,12 +65,12 @@ services:
     image: gps-tracking-api:latest
     environment:
       <<: *api-env
-      # Hanya dipakai saat seed: docker compose run --rm migrate node --import tsx src/db/seed.mts
+      # Hanya dipakai saat seed: docker compose run --rm migrate node dist/db/seed.mjs
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
       SEED_COURIER_EMAIL: ${SEED_COURIER_EMAIL:-}
       SEED_COURIER_PASSWORD: ${SEED_COURIER_PASSWORD:-}
-    command: ["node", "--import", "tsx", "src/db/migrate.mts"]
+    command: ["node", "dist/db/migrate.mjs"]
     restart: "no"
     depends_on:
       postgres:
