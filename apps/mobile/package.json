@@ -30,6 +30,7 @@
   },
   "scripts": {
     "start": "expo start",
+    "eas-build-post-install": "pnpm --filter @gps/shared build",
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
     "doctor": "npx expo-doctor"
