@@ -1,0 +1,129 @@
+# Deployment VPS: postgres, redis, api, web, dan Caddy (HTTPS otomatis).
+# Jalankan dari folder deploy/: docker compose up -d --build
+# Variabel diambil dari deploy/.env (lihat .env.example).
+name: gps-tracking
+
+# Log Docker dibatasi agar disk VPS tidak penuh.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+x-api-build: &api-build
+  context: ..
+  dockerfile: apps/api/Dockerfile
+
+x-api-env: &api-env
+  NODE_ENV: production
+  PORT: "3000"
+  DATABASE_URL: postgres://gps:${POSTGRES_PASSWORD}@postgres:5432/gps
+  REDIS_URL: redis://redis:6379
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+  JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
+  REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-60}
+  CORS_ORIGINS: https://${WEB_HOST}
+
+services:
+  postgres:
+    logging: *logging
+    image: timescale/timescaledb-ha:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: gps
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: gps
+      TIMESCALEDB_TELEMETRY: "off"
+    # timescaledb-tune menyesuaikan konfigurasi dengan batas memori ini.
+    mem_limit: 1g
+    volumes:
+      - pgdata:/home/postgres/pgdata
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gps -d gps"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    logging: *logging
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "200mb", "--maxmemory-policy", "noeviction"]
+    mem_limit: 256m
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # Menjalankan migrasi database sekali setiap deploy, sebelum api start.
+  migrate:
+    logging: *logging
+    build: *api-build
+    image: gps-tracking-api:latest
+    environment:
+      <<: *api-env
+      # Hanya dipakai saat seed: docker compose run --rm migrate node --import tsx src/db/seed.mts
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_COURIER_EMAIL: ${SEED_COURIER_EMAIL:-}
+      SEED_COURIER_PASSWORD: ${SEED_COURIER_PASSWORD:-}
+    command: ["node", "--import", "tsx", "src/db/migrate.mts"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    logging: *logging
+    build: *api-build
+    image: gps-tracking-api:latest
+    restart: unless-stopped
+    environment: *api-env
+    mem_limit: 512m
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  web:
+    logging: *logging
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    image: gps-tracking-web:latest
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:3000
+    mem_limit: 512m
+    depends_on:
+      api:
+        condition: service_healthy
+
+  caddy:
+    logging: *logging
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      WEB_HOST: ${WEB_HOST}
+      API_HOST: ${API_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+      - api
+
+volumes:
+  pgdata:
+  redisdata:
+  caddy_data:
+  caddy_config:
