@@ -51,7 +51,7 @@ pnpm db:generate      # buat migrasi baru setelah mengubah apps/api/src/db/schem
 API_URL=http://localhost:3000 bash scripts/smoke-auth.sh   # smoke test alur auth
 ```
 
-## API (fase 1)
+## API
 
 | Method | Endpoint | Keterangan |
 |---|---|---|
@@ -60,6 +60,7 @@ API_URL=http://localhost:3000 bash scripts/smoke-auth.sh   # smoke test alur aut
 | POST | `/auth/logout` | Mencabut refresh token |
 | POST | `/auth/consent` | Kurir menyetujui kebijakan tracking (UU PDP) |
 | GET | `/auth/me` | Profil user + `consentRequired` |
+| POST | `/locations/batch` | Kurir mengirim 1–100 titik. Titik tidak wajar dibuang, kiriman ulang dihitung sebagai duplikat |
 | GET | `/health` | Status database dan Redis |
 
 ## Catatan desain
@@ -68,11 +69,16 @@ API_URL=http://localhost:3000 bash scripts/smoke-auth.sh   # smoke test alur aut
 - **Riwayat lokasi.** Tabel `locations` adalah hypertable TimescaleDB dengan chunk per hari dan kompresi untuk data lebih tua dari 7 hari. Unique key `(device_id, recorded_at)` membuat pengiriman ulang dari antrian offline idempoten. Kebijakan retensi menunggu keputusan; lihat [apps/api/drizzle/0002_timescale.sql](apps/api/drizzle/0002_timescale.sql).
 - **Sesi web.** Refresh token admin disimpan di cookie httpOnly oleh route handler Next (`/api/session/*`), sedangkan access token hanya ada di memori. Refresh antar tab diserialkan dengan Web Locks.
 - **Sesi mobile.** Token disimpan di SecureStore, yang dienkripsi dengan Android Keystore (M-01).
+- **Tracking di HP.** `startLocationUpdatesAsync` (expo-location) dengan foreground service dan notifikasi permanen. Task-nya didaftarkan di sistem lewat expo-task-manager, sehingga tetap berjalan setelah aplikasi ditutup dan dipulihkan otomatis setelah HP restart (`BOOT_COMPLETED`). Task didefinisikan di [apps/mobile/index.ts](apps/mobile/index.ts) agar tersedia juga di JS context headless.
+- **Bergerak vs diam (M-05).** GPS diminta tiap 5 detik. Task menyimpan titik tiap ~5 detik saat bergerak dan heartbeat tiap 60 detik saat diam ([sampling.ts](packages/shared/src/sampling.ts)). Interval GPS tidak bisa diubah saat aplikasi di background, sehingga penghematan saat diam ada di data dan jaringan, bukan di GPS.
+- **Antrian offline (M-06).** Titik masuk SQLite dulu, lalu dikirim per batch ≤ 100 pada setiap update lokasi. Unique key `(device_id, recorded_at)` di server membuat kiriman ulang aman.
+- **Validasi server (B-01).** Titik dari masa depan, lebih tua dari 7 hari, akurasi > 500 m, atau yang butuh kecepatan > 200 km/jam dibuang ([screen-points.ts](apps/api/src/locations/screen-points.ts)). Titik dengan akurasi 50–500 m tetap disimpan di riwayat tetapi tidak tampil di peta live.
+- **Posisi live (B-03).** Posisi terakhir disimpan di Redis `courier:{id}:last` dan event `events:location` dipublish secara atomik lewat skrip Lua; gateway Socket.IO di fase 3 berlangganan event ini.
 - **Versi kebijakan privasi.** Disimpan di `PRIVACY_POLICY_VERSION` (`@gps/shared`). Bila teks kebijakan di aplikasi berubah, naikkan versinya dan kurir akan diminta menyetujui ulang.
 
 ## Roadmap
 
 - [x] **Fase 1 — Fondasi:** monorepo, CI, auth, skema DB, kerangka UI web dan mobile
-- [ ] **Fase 2 — Tracking mobile:** izin lokasi, foreground service, auto-start setelah boot, antrian SQLite, `POST /locations/batch`
-- [ ] **Fase 3 — Dashboard realtime:** Socket.IO + Redis, peta MapLibre, riwayat + playback, kelola akun
+- [x] **Fase 2 — Tracking mobile:** izin lokasi, foreground service, auto-start setelah boot, antrian SQLite, `POST /locations/batch`
+- [ ] **Fase 3 — Dashboard realtime:** Socket.IO + Redis, peta MapLibre, riwayat + playback, kelola akun, status offline + push FCM (B-04)
 - [ ] **Fase 4 — Uji dan rilis:** uji di banyak merek HP, uji beban 500 perangkat, deployment VPS (Nginx, Let's Encrypt, backup)

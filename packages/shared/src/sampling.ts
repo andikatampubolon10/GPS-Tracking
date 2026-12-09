@@ -1,4 +1,5 @@
-import { distanceMeters, TRACKING } from '@gps/shared';
+import { TRACKING } from './constants';
+import { distanceMeters } from './geo';
 
 export interface Sample {
   lat: number;

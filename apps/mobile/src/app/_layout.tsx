@@ -28,6 +28,7 @@ function RootNavigator() {
       </Stack.Protected>
       <Stack.Protected guard={consented}>
         <Stack.Screen name="index" />
+        <Stack.Screen name="setup" />
       </Stack.Protected>
     </Stack>
   );
