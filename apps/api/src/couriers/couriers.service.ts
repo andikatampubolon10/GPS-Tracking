@@ -10,6 +10,7 @@ import { and, asc, eq, gte, lt, sql } from 'drizzle-orm';
 import type { Database } from '../db/client';
 import { DB } from '../db/db.module';
 import { locations, users } from '../db/schema';
+import { AreaTracker } from '../geofences/area-tracker.service';
 import { LiveStore } from '../live/live-store.service';
 
 @Injectable()
@@ -17,6 +18,7 @@ export class CouriersService {
   constructor(
     @Inject(DB) private readonly db: Database,
     private readonly liveStore: LiveStore,
+    private readonly areas: AreaTracker,
   ) {}
 
   /** Snapshot awal dashboard (W-02, W-03): semua kurir aktif beserta posisi terakhir dari Redis. */
@@ -27,7 +29,8 @@ export class CouriersService {
       .where(and(eq(users.role, 'courier'), eq(users.isActive, true)))
       .orderBy(asc(users.name));
 
-    const live = await this.liveStore.getMany(rows.map((r) => r.id));
+    const ids = rows.map((r) => r.id);
+    const [live, areaStatus] = await Promise.all([this.liveStore.getMany(ids), this.areas.statusMany(ids)]);
     return rows.map((r) => {
       const entry = live.get(r.id);
       const lastSeen = entry?.lastSeen ?? null;
@@ -38,6 +41,7 @@ export class CouriersService {
         online: lastSeen !== null && now - lastSeen <= OFFLINE_AFTER_MS,
         lastSeenAt: lastSeen === null ? null : new Date(lastSeen).toISOString(),
         position: entry?.position ?? null,
+        areaStatus: areaStatus.get(r.id) ?? null,
       };
     });
   }

@@ -11,6 +11,7 @@ import type { AuthUser } from '../auth/auth.types';
 import type { Database } from '../db/client';
 import { DB } from '../db/db.module';
 import { devices, locations } from '../db/schema';
+import { AreaTracker } from '../geofences/area-tracker.service';
 import { LiveStore } from '../live/live-store.service';
 import { type ScreenedPoint, screenPoints } from './screen-points';
 
@@ -22,6 +23,7 @@ export class LocationsService {
   constructor(
     @Inject(DB) private readonly db: Database,
     private readonly live: LiveStore,
+    private readonly areas: AreaTracker,
   ) {}
 
   /** B-01 + B-03: validasi batch, simpan riwayat, perbarui posisi live. */
@@ -46,6 +48,12 @@ export class LocationsService {
     // Posisi live hanya dari titik cukup akurat (NFR: akurasi > 50 m tidak tampil di peta).
     const newestLive = [...accepted].reverse().find((a) => a.point.accuracy <= LOCATION_RULES.maxLiveAccuracyM);
     if (newestLive) await this.live.setLastIfNewer(toEvent(newestLive, auth.id));
+
+    // Deteksi masuk/keluar area (Fase 2, A-05). Titik akurasi buruk disaring di dalamnya.
+    await this.areas.process(
+      auth.id,
+      accepted.map((a) => ({ lat: a.point.lat, lng: a.point.lng, accuracy: a.point.accuracy, at: a.recordedAtMs })),
+    );
 
     await this.live.touchLastSeen(auth.id, now);
     if (await this.live.once(`device:${auth.deviceId}:seen`, DEVICE_SEEN_WRITE_INTERVAL_S)) {

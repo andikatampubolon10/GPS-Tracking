@@ -1,7 +1,8 @@
 'use client';
 
-import type { LiveCourier } from '@gps/shared';
+import type { Geofence, LiveCourier } from '@gps/shared';
 import { useEffect, useRef } from 'react';
+import { setAreas } from '@/components/map/area-layers';
 import { CourierMarker } from '@/components/map/courier-marker';
 import { removeLayer, setLine, useMapLibre } from '@/components/map/use-maplibre';
 
@@ -13,10 +14,12 @@ interface Props {
   onSelect: (id: string) => void;
   /** Jejak 30 menit kurir terpilih, [lng, lat] urut waktu. */
   trail: [number, number][];
+  /** Area poligon (Fase 2) yang digambar sebagai latar. */
+  areas: Geofence[];
 }
 
 /** Peta live (W-02): satu marker per kurir yang punya posisi, bergerak halus saat ada update. */
-export function LiveMap({ couriers, selectedId, onSelect, trail }: Props) {
+export function LiveMap({ couriers, selectedId, onSelect, trail, areas }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const { map, lib, error } = useMapLibre(container);
   const markers = useRef(new Map<string, { marker: CourierMarker; recordedAt: string }>());
@@ -93,6 +96,11 @@ export function LiveMap({ couriers, selectedId, onSelect, trail }: Props) {
     if (!map || !selectedId || !target) return;
     map.flyTo({ center: target, zoom: Math.max(map.getZoom(), 15), duration: 800 });
   }, [map, selectedId]);
+
+  useEffect(() => {
+    if (!map) return;
+    setAreas(map, areas.filter((a) => a.isActive));
+  }, [map, areas]);
 
   useEffect(() => {
     if (!map) return;

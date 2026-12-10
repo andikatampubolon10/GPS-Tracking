@@ -6,6 +6,7 @@ import { hashPassword } from '../auth/password';
 import type { Database } from '../db/client';
 import { DB } from '../db/db.module';
 import { sessions, users } from '../db/schema';
+import { AreaTracker } from '../geofences/area-tracker.service';
 import { LiveStore } from '../live/live-store.service';
 import { toUserDto } from './user.mapper';
 
@@ -15,6 +16,7 @@ export class UsersService {
   constructor(
     @Inject(DB) private readonly db: Database,
     private readonly live: LiveStore,
+    private readonly areas: AreaTracker,
   ) {}
 
   async list(query: ListUsersQuery): Promise<User[]> {
@@ -70,7 +72,7 @@ export class UsersService {
     // Akun nonaktif tidak bisa memperpanjang sesi; aplikasi kurir akan logout dan berhenti tracking.
     if (body.isActive === false) {
       await this.revokeSessions(id);
-      if (row.role === 'courier') await this.live.forget(id);
+      if (row.role === 'courier') await Promise.all([this.live.forget(id), this.areas.forgetCourier(id)]);
     }
     return toUserDto(row);
   }

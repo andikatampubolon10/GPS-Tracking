@@ -1,7 +1,9 @@
 'use client';
 
 import {
+  type CourierAreaEvent,
   type CourierStatusEvent,
+  type GeofenceChangedEvent,
   type LiveCourier,
   type LocationUpdateEvent,
   OFFLINE_AFTER_MS,
@@ -18,22 +20,30 @@ const TICK_MS = 15_000;
 
 /**
  * Daftar kurir live untuk dashboard: snapshot awal dari GET /couriers/live, lalu
- * diperbarui lewat Socket.IO (location:update, courier:status). Setelah tersambung
+ * diperbarui lewat Socket.IO (location:update, courier:status, courier:area). Setelah tersambung
  * ulang, snapshot diambil lagi agar tidak ada event yang terlewat.
  */
-export function useLiveCouriers(onLocation?: (e: LocationUpdateEvent) => void) {
+export interface LiveCourierHandlers {
+  onLocation?: (e: LocationUpdateEvent) => void;
+  /** Kurir masuk/keluar area (Fase 2). */
+  onArea?: (e: CourierAreaEvent) => void;
+  /** Area dibuat/diubah/dihapus oleh admin mana pun. */
+  onGeofenceChanged?: (e: GeofenceChangedEvent) => void;
+}
+
+export function useLiveCouriers(handlers: LiveCourierHandlers = {}) {
   const { session, api, getAccessToken } = useSession();
   const [couriers, setCouriers] = useState<Map<string, LiveCourier>>(new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [connection, setConnection] = useState<ConnectionState>('connecting');
   const [now, setNow] = useState(() => Date.now());
-  const onLocationRef = useRef(onLocation);
+  const handlersRef = useRef(handlers);
   const couriersRef = useRef(couriers);
 
   useEffect(() => {
-    onLocationRef.current = onLocation;
-  }, [onLocation]);
+    handlersRef.current = handlers;
+  });
   useEffect(() => {
     couriersRef.current = couriers;
   }, [couriers]);
@@ -98,7 +108,7 @@ export function useLiveCouriers(onLocation?: (e: LocationUpdateEvent) => void) {
         next.set(courierId, { ...cur, position, online: true, lastSeenAt: new Date().toISOString() });
         return next;
       });
-      onLocationRef.current?.(e);
+      handlersRef.current.onLocation?.(e);
     });
 
     socket.on(SOCKET.events.courierStatus, (e: CourierStatusEvent) => {
@@ -109,6 +119,23 @@ export function useLiveCouriers(onLocation?: (e: LocationUpdateEvent) => void) {
         next.set(e.courierId, { ...cur, online: e.status === 'online', lastSeenAt: e.lastSeenAt });
         return next;
       });
+    });
+
+    socket.on(SOCKET.events.courierArea, (e: CourierAreaEvent) => {
+      setCouriers((prev) => {
+        const cur = prev.get(e.courierId);
+        if (!cur) return prev;
+        const next = new Map(prev);
+        next.set(e.courierId, { ...cur, areaStatus: e.status });
+        return next;
+      });
+      handlersRef.current.onArea?.(e);
+    });
+
+    socket.on(SOCKET.events.geofenceChanged, (e: GeofenceChangedEvent) => {
+      // Nama area atau status kurir bisa berubah (area diganti nama, dinonaktifkan, dihapus).
+      void loadSnapshot();
+      handlersRef.current.onGeofenceChanged?.(e);
     });
 
     return () => {

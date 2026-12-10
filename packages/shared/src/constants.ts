@@ -60,6 +60,12 @@ export const REDIS_KEYS = {
   offlineCursor: 'couriers:offline_cursor',
   /** Kunci agar hanya satu instance api yang menjalankan detektor offline per putaran. */
   offlineLock: 'couriers:offline_lock',
+  /** Hash status kurir per area: field = geofenceId, value = JSON status; field `_ts` = titik terakhir yang diproses. */
+  courierAreas: (courierId: string) => `courier:${courierId}:areas`,
+  /** Channel pub/sub: area dibuat/diubah/dihapus; semua instance memuat ulang cache area. */
+  geofenceChannel: 'events:geofence',
+  /** Channel pub/sub: kurir masuk/keluar area. */
+  areaChannel: 'events:area',
 } as const;
 
 /** Jumlah titik maksimum dalam satu respons riwayat (~2 hari pada interval 5 detik). */
@@ -72,6 +78,8 @@ export const SOCKET = {
   events: {
     locationUpdate: 'location:update',
     courierStatus: 'courier:status',
+    courierArea: 'courier:area',
+    geofenceChanged: 'geofence:changed',
   },
 } as const;
 
@@ -80,3 +88,21 @@ export const SOCKET = {
  * Naikkan bila teks kebijakan di aplikasi berubah; kurir akan diminta menyetujui ulang.
  */
 export const PRIVACY_POLICY_VERSION = '2026-12';
+
+/** Area poligon dan deteksi kedatangan (Fase 2, A-01..A-11). */
+export const GEOFENCE_RULES = {
+  /** Status masuk/keluar baru berubah setelah sekian titik berturut-turut (A-06). */
+  confirmPoints: 2,
+  /** Titik dengan akurasi lebih buruk dari ini tidak mengubah status area. */
+  maxAccuracyM: 50,
+  /** Jumlah titik sudut maksimum per area. */
+  maxVertices: 500,
+  /** Jumlah event maksimum per permintaan riwayat masuk/keluar. */
+  maxEventsPerQuery: 1_000,
+} as const;
+
+/** Pilihan warna area di dashboard. */
+export const GEOFENCE_COLORS = ['#2563eb', '#16a34a', '#dc2626', '#d97706', '#9333ea', '#0891b2', '#db2777', '#4b5563'] as const;
+
+export const GEOFENCE_EVENT_TYPES = ['enter', 'exit'] as const;
+export type GeofenceEventType = (typeof GEOFENCE_EVENT_TYPES)[number];

@@ -18,6 +18,13 @@ export function timeAgo(iso: string | null, now = Date.now()): string {
   return relative.format(Math.round(diffS / 86_400), 'day');
 }
 
+const hourMinuteFmt = new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit' });
+
+/** "10.32" */
+export function formatHourMinute(iso: string | number): string {
+  return hourMinuteFmt.format(new Date(iso));
+}
+
 export function formatTime(iso: string | number): string {
   return timeFmt.format(new Date(iso));
 }
