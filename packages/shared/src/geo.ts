@@ -104,3 +104,27 @@ function segmentsIntersect(p1: Position, q1: Position, p2: Position, q2: Positio
   if (o4 === 0 && onSegment(p2, q1, q2)) return true;
   return false;
 }
+
+/**
+ * Jarak terpendek (meter) dari titik ke garis tepi ring poligon. Memakai proyeksi
+ * equirectangular di sekitar titik; cukup akurat untuk area berukuran beberapa kilometer.
+ */
+export function distanceToRingMeters(point: Position, ring: Position[]): number {
+  const toRad = Math.PI / 180;
+  const kx = Math.cos(point[1] * toRad) * toRad * EARTH_RADIUS_M;
+  const ky = toRad * EARTH_RADIUS_M;
+  const project = (p: Position): [number, number] => [(p[0] - point[0]) * kx, (p[1] - point[1]) * ky];
+  let min = Infinity;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [ax, ay] = project(ring[j]!);
+    const [bx, by] = project(ring[i]!);
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    // Titik ada di (0, 0) setelah proyeksi.
+    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2));
+    const d = Math.hypot(ax + t * dx, ay + t * dy);
+    if (d < min) min = d;
+  }
+  return min;
+}

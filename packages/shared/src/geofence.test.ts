@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pointInRing, type Position, ringBBox, ringSelfIntersects } from './geo';
+import { distanceToRingMeters, pointInRing, type Position, ringBBox, ringSelfIntersects } from './geo';
 import { polygonSchema, updateGeofenceSchema } from './schemas';
 
 const square: Position[] = [
@@ -120,5 +120,26 @@ describe('updateGeofenceSchema', () => {
   });
   it('menerima nonaktifkan saja', () => {
     expect(updateGeofenceSchema.safeParse({ isActive: false }).success).toBe(true);
+  });
+});
+
+describe('distanceToRingMeters', () => {
+  // Persegi ±1,1 km di Jakarta.
+  const area: Position[] = [
+    [106.8, -6.21],
+    [106.81, -6.21],
+    [106.81, -6.2],
+    [106.8, -6.2],
+    [106.8, -6.21],
+  ];
+  it('jarak ke garis tepi terdekat', () => {
+    // 0,0003° bujur di -6,205 ≈ 33,2 m dari garis barat.
+    expect(distanceToRingMeters([106.8003, -6.205], area)).toBeCloseTo(33.2, 0);
+  });
+  it('titik di luar juga dihitung jaraknya', () => {
+    expect(distanceToRingMeters([106.805, -6.1991], area)).toBeCloseTo(100, -1);
+  });
+  it('titik tepat di garis = 0', () => {
+    expect(distanceToRingMeters([106.8, -6.205], area)).toBeCloseTo(0, 5);
   });
 });

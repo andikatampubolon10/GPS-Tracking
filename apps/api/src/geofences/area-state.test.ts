@@ -19,7 +19,8 @@ const OUT = { lat: -6.3, lng: 106.9 };
 const BOTH = { lat: -6.205, lng: 106.807 };
 
 let t = 1_000_000;
-const pt = (pos: { lat: number; lng: number }, accuracy = 10): TrackPoint => ({ ...pos, accuracy, at: (t += 5_000) });
+// Akurasi 30 m: di atas batas aturan cepat, jadi tetap butuh 2 titik.
+const pt = (pos: { lat: number; lng: number }, accuracy = 30): TrackPoint => ({ ...pos, accuracy, at: (t += 5_000) });
 
 function run(points: TrackPoint[], states = new Map<string, AreaState>(), lastTs = 0, areas = [gudang]) {
   return trackAreas({ areas, states, lastTs, points });
@@ -78,6 +79,36 @@ describe('trackAreas', () => {
     const r = run([pt(OUT), pt(OUT)]);
     expect(r.states.size).toBe(0);
     expect(r.changed.size).toBe(0);
+  });
+});
+
+describe('aturan 1 titik (jelas di dalam/di luar)', () => {
+  it('titik akurat di tengah area langsung masuk', () => {
+    const p = pt(IN, 5);
+    const r = run([p]);
+    expect(r.transitions).toEqual([{ geofenceId: 'a', areaName: 'Gudang', type: 'enter', at: p.at, lat: IN.lat, lng: IN.lng }]);
+  });
+
+  it('titik akurat tapi dekat garis tepi tetap menunggu titik kedua', () => {
+    // ±5,5 m di dalam garis barat (106.8): di bawah batas minimum 10 m.
+    const nearEdge = { lat: -6.205, lng: 106.80005 };
+    const r1 = run([pt(nearEdge, 3)]);
+    expect(r1.transitions).toEqual([]);
+    const r2 = run([pt(nearEdge, 3)], r1.states, r1.lastTs);
+    expect(r2.transitions.map((x) => x.type)).toEqual(['enter']);
+  });
+
+  it('jarak ke tepi harus lebih dari 2x akurasi', () => {
+    // ±33 m dari garis barat; akurasi 18 m butuh > 36 m.
+    const p = { lat: -6.205, lng: 106.8003 };
+    expect(run([pt(p, 18)]).transitions).toEqual([]);
+    expect(run([pt(p, 15)]).transitions.map((x) => x.type)).toEqual(['enter']);
+  });
+
+  it('titik akurat jauh di luar area langsung keluar', () => {
+    const entered = run([pt(IN), pt(IN)]);
+    const r = run([pt(OUT, 8)], entered.states, entered.lastTs);
+    expect(r.transitions.map((x) => x.type)).toEqual(['exit']);
   });
 });
 
