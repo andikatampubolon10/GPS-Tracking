@@ -3,10 +3,11 @@ import {
   type HistoryQuery,
   type HistoryResponse,
   type LiveCourier,
+  LOCATION_RULES,
   MAX_HISTORY_POINTS,
   OFFLINE_AFTER_MS,
 } from '@gps/shared';
-import { and, asc, eq, gte, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, lt, lte, sql } from 'drizzle-orm';
 import type { Database } from '../db/client';
 import { DB } from '../db/db.module';
 import { locations, users } from '../db/schema';
@@ -46,7 +47,11 @@ export class CouriersService {
     });
   }
 
-  /** Riwayat rute untuk jejak 30 menit (W-04) dan playback (W-05), urut waktu. */
+  /**
+   * Riwayat rute untuk jejak 30 menit (W-04) dan playback (W-05), urut waktu. Hanya titik
+   * dengan akurasi ≤ 50 m, sama seperti peta live: titik dari WiFi/BTS saat di dalam gedung
+   * bisa meleset ratusan meter dan membuat garis rute melompat. Titiknya tetap tersimpan.
+   */
   async history(courierId: string, query: HistoryQuery): Promise<HistoryResponse> {
     const [courier] = await this.db
       .select({ id: users.id })
@@ -71,6 +76,7 @@ export class CouriersService {
           eq(locations.userId, courierId),
           gte(locations.recordedAt, new Date(query.from)),
           lt(locations.recordedAt, new Date(query.to)),
+          lte(locations.accuracy, LOCATION_RULES.maxLiveAccuracyM),
         ),
       )
       .orderBy(asc(locations.recordedAt))

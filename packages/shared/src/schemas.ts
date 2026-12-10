@@ -349,3 +349,29 @@ export const geofenceEventsResponseSchema = z.object({
   truncated: z.boolean(),
 });
 export type GeofenceEventsResponse = z.infer<typeof geofenceEventsResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// Pencarian lokasi di peta
+// ---------------------------------------------------------------------------
+
+export const placeSearchQuerySchema = z.object({
+  q: z.string().trim().min(2).max(120),
+  /** Pusat peta saat ini; hasil di dekatnya diutamakan. */
+  lat: z.coerce.number().min(-90).max(90).optional(),
+  lng: z.coerce.number().min(-180).max(180).optional(),
+  /** Zoom peta saat ini; makin besar, makin kuat hasil di dekat pusat peta diutamakan. */
+  zoom: z.coerce.number().min(0).max(24).optional(),
+});
+export type PlaceSearchQuery = z.infer<typeof placeSearchQuerySchema>;
+
+export const placeSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** Keterangan lokasi: jalan, kecamatan, kota. */
+  label: z.string(),
+  lat: z.number(),
+  lng: z.number(),
+  /** [minLng, minLat, maxLng, maxLat] bila tempatnya berupa area (mal, kelurahan, kota). */
+  bbox: z.tuple([z.number(), z.number(), z.number(), z.number()]).nullable(),
+});
+export type Place = z.infer<typeof placeSchema>;
