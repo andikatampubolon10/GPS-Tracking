@@ -93,6 +93,14 @@ export const PRIVACY_POLICY_VERSION = '2026-12';
 export const GEOFENCE_RULES = {
   /** Status masuk/keluar baru berubah setelah sekian titik berturut-turut (A-06). */
   confirmPoints: 2,
+  /**
+   * Pengecualian: satu titik sudah cukup bila jelas di dalam/di luar area, yaitu akurasinya
+   * ≤ fastMaxAccuracyM dan jaraknya ke garis tepi > max(akurasi × fastEdgeFactor, fastMinEdgeM).
+   * Di dekat garis tepi tetap butuh confirmPoints titik agar status tidak berkedip.
+   */
+  fastMaxAccuracyM: 20,
+  fastEdgeFactor: 2,
+  fastMinEdgeM: 10,
   /** Titik dengan akurasi lebih buruk dari ini tidak mengubah status area. */
   maxAccuracyM: 50,
   /** Jumlah titik sudut maksimum per area. */

@@ -1,5 +1,6 @@
 import {
   type BBox,
+  distanceToRingMeters,
   type CourierAreaStatus,
   GEOFENCE_RULES,
   type GeofenceEventType,
@@ -56,12 +57,20 @@ export interface TrackResult {
 
 const initialState = (): AreaState => ({ inside: false, streak: 0, pending: null, changedAt: null });
 
+/** Titik jelas di dalam/di luar area: akurat dan cukup jauh dari garis tepi, jadi satu titik sudah cukup. */
+function isClearlyOnOneSide(p: TrackPoint, area: CachedArea): boolean {
+  if (p.accuracy > GEOFENCE_RULES.fastMaxAccuracyM) return false;
+  const margin = Math.max(p.accuracy * GEOFENCE_RULES.fastEdgeFactor, GEOFENCE_RULES.fastMinEdgeM);
+  return distanceToRingMeters([p.lng, p.lat], area.ring) > margin;
+}
+
 const isInitial = (s: AreaState) => !s.inside && s.streak === 0 && s.changedAt === null;
 
 /**
  * Deteksi masuk/keluar area (A-05, A-06). Titik diproses urut waktu; titik dengan akurasi
  * buruk atau lebih lama dari titik yang sudah diproses diabaikan. Status baru berubah setelah
- * GEOFENCE_RULES.confirmPoints titik berturut-turut, agar tidak berkedip di tepi area.
+ * GEOFENCE_RULES.confirmPoints titik berturut-turut, agar tidak berkedip di tepi area; titik yang
+ * akurat dan jauh dari garis tepi langsung mengubah status.
  */
 export function trackAreas(input: {
   areas: CachedArea[];
@@ -93,7 +102,7 @@ export function trackAreas(input: {
       } else {
         const streak = prev.streak + 1;
         const pending = prev.pending ?? { at: p.at, lat: p.lat, lng: p.lng };
-        if (streak >= GEOFENCE_RULES.confirmPoints) {
+        if (streak >= GEOFENCE_RULES.confirmPoints || isClearlyOnOneSide(p, area)) {
           next = { inside, streak: 0, pending: null, changedAt: pending.at };
           transitions.push({
             geofenceId: area.id,
