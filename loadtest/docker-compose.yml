@@ -1,0 +1,106 @@
+# Stack uji beban (PRD Fase 3): sama dengan deploy/ tetapi tanpa web, HTTPS, dan data produksi.
+# Semua service server dipasang ke 2 CPU yang sama (cpuset) agar berperilaku seperti VPS 2 vCPU,
+# dengan batas memori per container yang sama persis dengan deploy/docker-compose.yml.
+# k6 berjalan di CPU lain supaya tidak ikut memakan jatah "server".
+#
+# Jalankan dari folder loadtest/ lewat ./run.sh (lihat README.md).
+name: gps-loadtest
+
+x-cpu: &server-cpu
+  cpuset: ${SERVER_CPUS:-0,1}
+
+x-api-env: &api-env
+  NODE_ENV: production
+  PORT: "3000"
+  DATABASE_URL: postgres://gps:loadtest@postgres:5432/gps
+  REDIS_URL: redis://redis:6379
+  # Rahasia khusus uji lokal, tidak dipakai di mana pun selain stack ini.
+  JWT_ACCESS_SECRET: loadtest-only-secret-0123456789abcdef0123456789
+  # 2 jam agar token tidak kedaluwarsa di tengah uji 30 menit (refresh tiap 15 menit bebannya diabaikan).
+  JWT_ACCESS_TTL_SECONDS: "7200"
+  CORS_ORIGINS: http://localhost:8088
+
+services:
+  postgres:
+    <<: *server-cpu
+    image: timescale/timescaledb-ha:pg17
+    environment:
+      POSTGRES_USER: gps
+      POSTGRES_PASSWORD: loadtest
+      POSTGRES_DB: gps
+      TIMESCALEDB_TELEMETRY: "off"
+    mem_limit: 1g
+    volumes:
+      - pgdata:/home/postgres/pgdata
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gps -d gps"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    <<: *server-cpu
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "200mb", "--maxmemory-policy", "noeviction"]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    <<: *server-cpu
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    image: gps-loadtest-api:latest
+    environment:
+      <<: *api-env
+      SEED_ADMIN_EMAIL: admin@loadtest.local
+      SEED_ADMIN_PASSWORD: loadtest-admin
+    # Migrasi lalu buat akun admin uji.
+    command: ["sh", "-c", "node dist/db/migrate.mjs && node dist/db/seed.mjs"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *server-cpu
+    image: gps-loadtest-api:latest
+    environment: *api-env
+    mem_limit: 512m
+    # Port langsung ke api hanya dipakai prepare.mjs untuk login (lihat README: batas login per IP).
+    ports:
+      - "127.0.0.1:3300:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  # Reverse proxy seperti produksi (kompresi + proxy), tanpa TLS.
+  caddy:
+    <<: *server-cpu
+    image: caddy:2-alpine
+    ports:
+      - "127.0.0.1:8088:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - api
+
+  k6:
+    image: grafana/k6:latest
+    profiles: ["k6"]
+    cpuset: ${K6_CPUS:-2-13}
+    working_dir: /scripts
+    volumes:
+      - ./k6:/scripts
+      - ./results:/results
+    depends_on:
+      - caddy
+
+volumes:
+  pgdata:

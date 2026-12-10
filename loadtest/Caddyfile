@@ -1,0 +1,5 @@
+# Sama dengan blok API di deploy/Caddyfile, tanpa TLS.
+:80 {
+	encode zstd gzip
+	reverse_proxy api:3000
+}
