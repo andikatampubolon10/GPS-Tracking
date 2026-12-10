@@ -10,6 +10,8 @@ import { REDIS } from '../redis/redis.module';
 const CHANNEL_EVENTS: Record<string, string> = {
   [REDIS_KEYS.locationChannel]: SOCKET.events.locationUpdate,
   [REDIS_KEYS.statusChannel]: SOCKET.events.courierStatus,
+  [REDIS_KEYS.areaChannel]: SOCKET.events.courierArea,
+  [REDIS_KEYS.geofenceChannel]: SOCKET.events.geofenceChanged,
 };
 
 /**

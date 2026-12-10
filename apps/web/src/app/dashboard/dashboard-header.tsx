@@ -1,6 +1,6 @@
 'use client';
 
-import { History, LogOut, Map, MapPin, Users } from 'lucide-react';
+import { Hexagon, History, LogOut, Map, MapPin, Users } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,7 @@ import { useSession } from '@/components/session-provider';
 const NAV = [
   { href: '/dashboard', label: 'Peta live', icon: Map },
   { href: '/dashboard/history', label: 'Riwayat', icon: History },
+  { href: '/dashboard/areas', label: 'Area', icon: Hexagon },
   { href: '/dashboard/users', label: 'Kelola akun', icon: Users },
 ] as const;
 

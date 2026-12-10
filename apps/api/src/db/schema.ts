@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  customType,
   geometry,
   index,
   pgEnum,
@@ -12,7 +13,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { ROLES } from '@gps/shared';
+import { GEOFENCE_EVENT_TYPES, ROLES } from '@gps/shared';
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
@@ -105,6 +106,57 @@ export const locations = pgTable(
     // Kunci dedup untuk titik yang dikirim ulang dari antrian offline.
     uniqueIndex('locations_device_recorded_key').on(t.deviceId, t.recordedAt),
     index('locations_user_recorded_idx').on(t.userId, sql`${t.recordedAt} DESC`),
+  ],
+);
+
+/**
+ * geometry(Polygon, 4326). Ditulis lewat ST_GeomFromGeoJSON dan dibaca lewat ST_AsGeoJSON,
+ * jadi nilai mentahnya tidak pernah dipakai langsung di kode.
+ */
+const polygon4326 = customType<{ data: string; driverData: string }>({
+  dataType: () => 'geometry(Polygon, 4326)',
+});
+
+export const geofenceEventType = pgEnum('geofence_event_type', GEOFENCE_EVENT_TYPES);
+
+/** Area poligon yang digambar admin (Fase 2, A-01..A-04). */
+export const geofences = pgTable(
+  'geofences',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    color: text('color').notNull(),
+    area: polygon4326('area').notNull(),
+    isActive: boolean('is_active').notNull().default(true),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+    updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('geofences_area_gist').using('gist', t.area)],
+);
+
+/**
+ * Riwayat masuk/keluar area (A-07). Tanpa foreign key ke geofences dan dengan salinan
+ * nama area, agar event lama tetap tersimpan setelah area dihapus.
+ */
+export const geofenceEvents = pgTable(
+  'geofence_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    courierId: uuid('courier_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    geofenceId: uuid('geofence_id').notNull(),
+    geofenceName: text('geofence_name').notNull(),
+    type: geofenceEventType('type').notNull(),
+    lat: real('lat').notNull(),
+    lng: real('lng').notNull(),
+    occurredAt: timestamptz('occurred_at').notNull(),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('geofence_events_courier_idx').on(t.courierId, sql`${t.occurredAt} DESC`),
+    index('geofence_events_geofence_idx').on(t.geofenceId, sql`${t.occurredAt} DESC`),
   ],
 );
 

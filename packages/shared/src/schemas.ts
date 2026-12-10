@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { CLIENTS, ROLES, TRACKING } from './constants';
+import { CLIENTS, GEOFENCE_EVENT_TYPES, GEOFENCE_RULES, ROLES, TRACKING } from './constants';
+import { openRing, ringSelfIntersects } from './geo';
 
 const isoDateTime = z.iso.datetime({ offset: true });
 
@@ -177,6 +178,8 @@ export const liveCourierSchema = z.object({
   /** Kapan data terakhir diterima server (termasuk titik yang tidak tampil di peta). */
   lastSeenAt: isoDateTime.nullable(),
   position: livePositionSchema.nullable(),
+  /** Status area terkini (A-08, A-09); null bila kurir belum pernah masuk area mana pun. */
+  areaStatus: z.lazy(() => courierAreaStatusSchema).nullable(),
 });
 export type LiveCourier = z.infer<typeof liveCourierSchema>;
 
@@ -221,3 +224,128 @@ export const courierStatusEventSchema = z.object({
   lastSeenAt: isoDateTime,
 });
 export type CourierStatusEvent = z.infer<typeof courierStatusEventSchema>;
+
+// ---------------------------------------------------------------------------
+// Area poligon & deteksi kedatangan (Fase 2)
+// ---------------------------------------------------------------------------
+
+const positionSchema = z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]);
+
+/**
+ * Area sebagai GeoJSON Polygon [lng, lat] dengan satu ring tertutup, tanpa lubang (A-02):
+ * minimal 3 titik sudut dan garis tidak boleh saling memotong.
+ */
+export const polygonSchema = z
+  .object({
+    type: z.literal('Polygon'),
+    coordinates: z.array(z.array(positionSchema).min(4).max(GEOFENCE_RULES.maxVertices + 1)).length(1),
+  })
+  .superRefine((poly, ctx) => {
+    const ring = poly.coordinates[0]!;
+    const first = ring[0]!;
+    const last = ring[ring.length - 1]!;
+    if (first[0] !== last[0] || first[1] !== last[1]) {
+      ctx.addIssue({ code: 'custom', message: 'Area harus tertutup (titik terakhir = titik pertama)', path: ['coordinates'] });
+      return;
+    }
+    const unique = new Set(openRing(ring).map(([lng, lat]) => `${lng},${lat}`));
+    if (unique.size < 3) {
+      ctx.addIssue({ code: 'custom', message: 'Area minimal 3 titik sudut', path: ['coordinates'] });
+      return;
+    }
+    if (ringSelfIntersects(ring)) {
+      ctx.addIssue({ code: 'custom', message: 'Garis area tidak boleh saling memotong', path: ['coordinates'] });
+    }
+  });
+export type Polygon = z.infer<typeof polygonSchema>;
+
+const colorSchema = z.string().regex(/^#[0-9a-f]{6}$/i, 'Warna harus format #rrggbb');
+
+export const geofenceSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  color: z.string(),
+  area: polygonSchema,
+  isActive: z.boolean(),
+  createdAt: isoDateTime,
+  updatedAt: isoDateTime,
+});
+export type Geofence = z.infer<typeof geofenceSchema>;
+
+export const createGeofenceSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  color: colorSchema,
+  area: polygonSchema,
+});
+export type CreateGeofenceRequest = z.infer<typeof createGeofenceSchema>;
+
+/** Edit bentuk, ganti nama/warna, atau aktifkan/nonaktifkan area (A-04). */
+export const updateGeofenceSchema = createGeofenceSchema
+  .extend({ isActive: z.boolean() })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, { message: 'Tidak ada yang diubah' });
+export type UpdateGeofenceRequest = z.infer<typeof updateGeofenceSchema>;
+
+/** Status area kurir yang ditampilkan di panel dan popup marker. */
+export const courierAreaStatusSchema = z.object({
+  geofenceId: z.uuid(),
+  areaName: z.string(),
+  /** enter = "Sudah sampai di Area X", exit = "Meninggalkan Area X". */
+  type: z.enum(GEOFENCE_EVENT_TYPES),
+  /** Waktu titik GPS saat kejadian (bukan waktu diterima server). */
+  at: isoDateTime,
+});
+export type CourierAreaStatus = z.infer<typeof courierAreaStatusSchema>;
+
+/** Payload event `courier:area` (server → web). */
+export const courierAreaEventSchema = courierAreaStatusSchema.extend({
+  courierId: z.uuid(),
+  lat: z.number(),
+  lng: z.number(),
+  /** Status area kurir setelah event ini (bisa area lain bila area saling tumpang tindih). */
+  status: courierAreaStatusSchema.nullable(),
+});
+export type CourierAreaEvent = z.infer<typeof courierAreaEventSchema>;
+
+/** Payload event `geofence:changed` (server → web). */
+export const geofenceChangedEventSchema = z.object({
+  geofenceId: z.uuid(),
+  action: z.enum(['created', 'updated', 'deleted']),
+});
+export type GeofenceChangedEvent = z.infer<typeof geofenceChangedEventSchema>;
+
+/** Satu baris riwayat masuk/keluar area (A-07, A-11). */
+export const geofenceEventSchema = z.object({
+  id: z.uuid(),
+  courierId: z.uuid(),
+  courierName: z.string(),
+  geofenceId: z.uuid(),
+  /** Nama area saat kejadian; tetap ada walau area sudah dihapus. */
+  geofenceName: z.string(),
+  type: z.enum(GEOFENCE_EVENT_TYPES),
+  lat: z.number(),
+  lng: z.number(),
+  occurredAt: isoDateTime,
+});
+export type GeofenceEvent = z.infer<typeof geofenceEventSchema>;
+
+export const geofenceEventsQuerySchema = z
+  .object({
+    courierId: z.uuid().optional(),
+    geofenceId: z.uuid().optional(),
+    from: isoDateTime,
+    to: isoDateTime,
+  })
+  .refine((v) => Date.parse(v.from) < Date.parse(v.to), { message: 'from harus sebelum to', path: ['to'] })
+  .refine((v) => Date.parse(v.to) - Date.parse(v.from) <= 31 * 24 * 60 * 60_000, {
+    message: 'rentang maksimum 31 hari',
+    path: ['to'],
+  });
+export type GeofenceEventsQuery = z.infer<typeof geofenceEventsQuerySchema>;
+
+export const geofenceEventsResponseSchema = z.object({
+  events: z.array(geofenceEventSchema),
+  /** true bila hasil dipotong pada GEOFENCE_RULES.maxEventsPerQuery. */
+  truncated: z.boolean(),
+});
+export type GeofenceEventsResponse = z.infer<typeof geofenceEventsResponseSchema>;

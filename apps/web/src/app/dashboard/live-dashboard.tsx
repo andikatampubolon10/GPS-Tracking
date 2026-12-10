@@ -1,13 +1,22 @@
 'use client';
 
-import { type HistoryResponse, type LiveCourier, type LocationUpdateEvent, RECENT_TRAIL_MS } from '@gps/shared';
-import { Battery, BatteryLow, BatteryMedium, History, Phone, Search, X } from 'lucide-react';
+import {
+  type CourierAreaEvent,
+  type CourierAreaStatus,
+  type HistoryResponse,
+  type LiveCourier,
+  type LocationUpdateEvent,
+  RECENT_TRAIL_MS,
+} from '@gps/shared';
+import { Battery, BatteryLow, BatteryMedium, History, MapPinCheck, MapPinOff, Phone, Search, X } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useSession } from '@/components/session-provider';
-import { formatDateTime, formatSpeed, formatTime, timeAgo } from '@/lib/format';
+import { areaStatusClass, areaStatusText } from '@/lib/area-status';
+import { formatDateTime, formatHourMinute, formatSpeed, formatTime, timeAgo } from '@/lib/format';
+import { useGeofences } from '@/lib/use-geofences';
 import { type ConnectionState, useLiveCouriers } from '@/lib/use-live-couriers';
 import { LiveMap } from './live-map';
 
@@ -15,6 +24,15 @@ interface TrailPoint {
   lngLat: [number, number];
   t: number;
 }
+
+interface Toast {
+  id: number;
+  courierName: string;
+  event: CourierAreaEvent;
+}
+
+/** Lama toast kedatangan tampil (A-10). */
+const TOAST_MS = 8_000;
 
 export function LiveDashboard() {
   const { api } = useSession();
@@ -42,7 +60,29 @@ export function LiveDashboard() {
     });
   }, []);
 
-  const { couriers, loading, error, connection, now } = useLiveCouriers(onLocation);
+  const { geofences, reload: reloadGeofences } = useGeofences();
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const toastSeq = useRef(0);
+  const namesRef = useRef(new Map<string, string>());
+
+  // Toast singkat saat kurir sampai di area (A-10).
+  const onArea = useCallback((event: CourierAreaEvent) => {
+    if (event.type !== 'enter') return;
+    const id = ++toastSeq.current;
+    const courierName = namesRef.current.get(event.courierId) ?? 'Kurir';
+    setToasts((prev) => [...prev.slice(-3), { id, courierName, event }]);
+    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), TOAST_MS);
+  }, []);
+
+  const { couriers, loading, error, connection, now } = useLiveCouriers({
+    onLocation,
+    onArea,
+    onGeofenceChanged: reloadGeofences,
+  });
+
+  useEffect(() => {
+    namesRef.current = new Map([...couriers.values()].map((c) => [c.courierId, c.name]));
+  }, [couriers]);
 
   // Jejak 30 menit terakhir saat kurir dipilih (W-04).
   useEffect(() => {
@@ -127,6 +167,7 @@ export function LiveDashboard() {
                     {c.online ? 'Online' : 'Offline'} · {timeAgo(c.lastSeenAt, now)}
                     {!c.position && c.lastSeenAt && ' · lokasi belum akurat'}
                   </span>
+                  {c.areaStatus && <AreaStatusLine status={c.areaStatus} />}
                 </span>
                 <BatteryLevel value={c.position?.battery ?? null} />
               </button>
@@ -136,8 +177,9 @@ export function LiveDashboard() {
       </aside>
 
       <section className="relative min-h-[55vh] md:min-h-0">
-        <LiveMap couriers={all} selectedId={selectedId} onSelect={setSelectedId} trail={trailCoords} />
+        <LiveMap couriers={all} selectedId={selectedId} onSelect={setSelectedId} trail={trailCoords} areas={geofences} />
         {selected && <CourierDetail courier={selected} now={now} onClose={() => setSelectedId(null)} trailPoints={trail.length} />}
+        <ToastStack toasts={toasts} onOpen={setSelectedId} onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))} />
       </section>
     </div>
   );
@@ -168,6 +210,16 @@ function CourierDetail({
           <X className="size-4" />
         </button>
       </div>
+
+      {courier.areaStatus && (
+        <div
+          className={`mt-3 rounded-lg px-2.5 py-2 text-xs ${
+            courier.areaStatus.type === 'enter' ? 'bg-emerald-50' : 'bg-amber-50'
+          }`}
+        >
+          <AreaStatusLine status={courier.areaStatus} />
+        </div>
+      )}
 
       <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
         <Item label="Posisi terakhir" value={p ? formatTime(p.recordedAt) : '—'} />
@@ -204,6 +256,58 @@ function CourierDetail({
         <History />
         Lihat riwayat
       </Link>
+    </div>
+  );
+}
+
+/** "Sudah sampai di Area X · 10.32" (A-08) atau "Meninggalkan Area X · 10.40" (A-09). */
+function AreaStatusLine({ status }: { status: CourierAreaStatus }) {
+  const Icon = status.type === 'enter' ? MapPinCheck : MapPinOff;
+  return (
+    <span className={`flex min-w-0 items-center gap-1 text-xs font-medium ${areaStatusClass(status)}`}>
+      <Icon className="size-3.5 shrink-0" />
+      <span className="truncate">
+        {areaStatusText(status)} · {formatHourMinute(status.at)}
+      </span>
+    </span>
+  );
+}
+
+function ToastStack({
+  toasts,
+  onOpen,
+  onDismiss,
+}: {
+  toasts: Toast[];
+  onOpen: (courierId: string) => void;
+  onDismiss: (id: number) => void;
+}) {
+  if (toasts.length === 0) return null;
+  return (
+    <div className="pointer-events-none absolute top-3 right-3 z-20 flex w-80 max-w-[calc(100%-1.5rem)] flex-col gap-2" aria-live="polite">
+      {toasts.map((t) => (
+        <div
+          key={t.id}
+          className="pointer-events-auto flex items-start gap-2 rounded-xl bg-background/95 p-3 text-sm shadow-lg ring-1 ring-emerald-600/20 backdrop-blur"
+        >
+          <MapPinCheck className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+          <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onOpen(t.event.courierId)}>
+            <span className="block truncate font-medium">{t.courierName}</span>
+            <span className="block text-xs text-muted-foreground">
+              Sudah sampai di <span className="font-medium text-foreground">{t.event.areaName}</span> ·{' '}
+              {formatHourMinute(t.event.at)}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onDismiss(t.id)}
+            className="rounded-md p-0.5 text-muted-foreground hover:bg-muted"
+            aria-label="Tutup notifikasi"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+      ))}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { AuthModule } from './auth/auth.module';
 import { ConfigModule } from './config/config.module';
 import { CouriersModule } from './couriers/couriers.module';
 import { DbModule } from './db/db.module';
+import { GeofencesModule } from './geofences/geofences.module';
 import { HealthController } from './health/health.controller';
 import { LiveModule } from './live/live.module';
 import { LocationsModule } from './locations/locations.module';
@@ -19,6 +20,7 @@ import { UsersModule } from './users/users.module';
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
     AuthModule,
     LiveModule,
+    GeofencesModule,
     LocationsModule,
     CouriersModule,
     UsersModule,

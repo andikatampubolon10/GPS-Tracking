@@ -89,10 +89,15 @@ npx eas-cli@latest build --profile preview --platform android
 | GET / POST | `/users` | Admin. Daftar akun (`?role=&q=`) / tambah akun |
 | PATCH | `/users/:id` | Admin. Ubah nama/telepon, aktifkan/nonaktifkan (sesi akun nonaktif dicabut) |
 | POST | `/users/:id/reset-password` | Admin. Ganti password dan cabut semua sesi akun itu |
+| GET / POST | `/geofences` | Admin. Daftar area / buat area (`name`, `color`, `area` GeoJSON Polygon [lng, lat]) |
+| PATCH / DELETE | `/geofences/:id` | Admin. Edit bentuk/nama/warna, aktif/nonaktif / hapus (riwayat event tetap ada) |
+| GET | `/geofence-events?courierId=&geofenceId=&from=&to=` | Admin. Riwayat masuk/keluar area (maks. 31 hari, maks. 1.000 event) |
 | GET | `/health` | Status database dan Redis |
 
 Realtime lewat Socket.IO namespace `/live` dengan access token admin di `auth.token`:
-`location:update` (posisi baru) dan `courier:status` (online/offline).
+`location:update` (posisi baru), `courier:status` (online/offline), `courier:area` (kurir masuk/keluar area,
+beserta status area terkini) dan `geofence:changed` (area dibuat/diubah/dihapus). `GET /couriers/live` juga
+mengembalikan `areaStatus` tiap kurir.
 
 ## Catatan desain
 
@@ -109,10 +114,13 @@ Realtime lewat Socket.IO namespace `/live` dengan access token admin di `auth.to
 - **Peta.** MapLibre GL dengan peta dasar [OpenFreeMap](https://openfreemap.org) (gratis, tanpa API key, data © OpenStreetMap). Browser admin memanggil api langsung di `PUBLIC_API_URL`.
 - **Versi kebijakan privasi.** Disimpan di `PRIVACY_POLICY_VERSION` (`@gps/shared`). Bila teks kebijakan di aplikasi berubah, naikkan versinya dan kurir akan diminta menyetujui ulang.
 
+- **Area & deteksi kedatangan.** Area aktif disimpan di memori api dan dimuat ulang lewat Redis `events:geofence`, jadi tidak ada query database per titik GPS. Setiap batch lokasi dicek dengan point-in-polygon (didahului cek bounding box); status masuk/keluar baru berubah setelah 2 titik berturut-turut dengan akurasi ≤ 50 m, agar tidak berkedip di tepi area. Status per area disimpan di hash Redis `courier:{id}:areas`, event dicatat di tabel `geofence_events` dengan waktu titik GPS (bukan waktu diterima). Area digambar di web dengan Terra Draw; garis yang saling memotong ditolak di web, di skema Zod, dan oleh `ST_IsValid` PostGIS. Aplikasi Android tidak perlu diubah.
+
 ## Roadmap
 
 - [x] **Fase 1 — Fondasi:** monorepo, CI, auth, skema DB, kerangka UI web dan mobile
 - [x] **Fase 2 — Tracking mobile:** izin lokasi, foreground service, auto-start setelah boot, antrian SQLite, `POST /locations/batch`
 - [x] **Fase 3 — Dashboard realtime:** Socket.IO + Redis, peta MapLibre, jejak 30 menit, riwayat + playback, kelola akun, status offline
   - [ ] Push FCM saat kurir offline (B-04), menunggu project Firebase
+- [x] **Area poligon & deteksi kedatangan (PRD Fase 2):** gambar dan kelola area di peta, status "Sudah sampai di Area X" / "Meninggalkan Area X" realtime, toast kedatangan, riwayat masuk/keluar
 - [ ] **Fase 4 — Uji dan rilis:** uji di banyak merek HP, uji beban 500 perangkat, deployment VPS (Nginx, Let's Encrypt, backup)
