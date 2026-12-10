@@ -13,6 +13,8 @@ const envSchema = z.object({
     .string()
     .default('http://localhost:3001')
     .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean)),
+  /** Layanan pencarian lokasi (API Photon, data OpenStreetMap) untuk kotak cari di peta. */
+  GEOCODER_URL: z.url().default('https://photon.komoot.io/api/'),
 });
 
 export type Env = z.infer<typeof envSchema>;

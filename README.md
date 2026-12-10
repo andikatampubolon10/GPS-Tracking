@@ -92,6 +92,7 @@ npx eas-cli@latest build --profile preview --platform android
 | GET / POST | `/geofences` | Admin. Daftar area / buat area (`name`, `color`, `area` GeoJSON Polygon [lng, lat]) |
 | PATCH / DELETE | `/geofences/:id` | Admin. Edit bentuk/nama/warna, aktif/nonaktif / hapus (riwayat event tetap ada) |
 | GET | `/geofence-events?courierId=&geofenceId=&from=&to=` | Admin. Riwayat masuk/keluar area (maks. 31 hari, maks. 1.000 event) |
+| GET | `/places/search?q=&lat=&lng=&zoom=` | Admin. Cari tempat/jalan untuk kotak cari di peta (Photon/OpenStreetMap, di-cache 24 jam di Redis) |
 | GET | `/health` | Status database dan Redis |
 
 Realtime lewat Socket.IO namespace `/live` dengan access token admin di `auth.token`:

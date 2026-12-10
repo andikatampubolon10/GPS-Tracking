@@ -8,6 +8,7 @@ import { GeofencesModule } from './geofences/geofences.module';
 import { HealthController } from './health/health.controller';
 import { LiveModule } from './live/live.module';
 import { LocationsModule } from './locations/locations.module';
+import { PlacesModule } from './places/places.module';
 import { RedisModule } from './redis/redis.module';
 import { UsersModule } from './users/users.module';
 
@@ -24,6 +25,7 @@ import { UsersModule } from './users/users.module';
     LocationsModule,
     CouriersModule,
     UsersModule,
+    PlacesModule,
   ],
   controllers: [HealthController],
 })

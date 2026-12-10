@@ -4,6 +4,7 @@ import { GEOFENCE_COLORS, type Geofence, polygonSchema } from '@gps/shared';
 import { Eye, EyeOff, PenLine, Plus, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AREA_FILL_LAYER, fitArea, setAreas } from '@/components/map/area-layers';
+import { PlaceSearch } from '@/components/map/place-search';
 import { type AreaDraw, setDrawColor, useAreaDraw } from '@/components/map/use-area-draw';
 import { useMapLibre } from '@/components/map/use-maplibre';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -35,7 +36,7 @@ export function AreaManager({
 }) {
   const { api } = useSession();
   const container = useRef<HTMLDivElement>(null);
-  const { map, error: mapError } = useMapLibre(container);
+  const { map, lib, error: mapError } = useMapLibre(container);
   const draw = useAreaDraw(map);
   const [mode, setMode] = useState<Mode>({ kind: 'idle' });
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -231,7 +232,7 @@ export function AreaManager({
               {!loading && !error && geofences.length === 0 && (
                 <li className="space-y-1 p-4 text-sm text-muted-foreground">
                   <p>Belum ada area.</p>
-                  <p>Klik &quot;Gambar area&quot;, lalu klik titik-titik sudut area di peta.</p>
+                  <p>Cari lokasinya lewat kotak cari di peta, klik &quot;Gambar area&quot;, lalu klik titik-titik sudut area.</p>
                 </li>
               )}
               {geofences.map((g) => (
@@ -279,6 +280,7 @@ export function AreaManager({
           <div className="space-y-3 p-4 text-sm">
             <h2 className="font-medium">Gambar area baru</h2>
             <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
+              <li>Bila perlu, cari lokasinya dulu lewat kotak cari di peta.</li>
               <li>Klik di peta untuk setiap titik sudut area (minimal 3).</li>
               <li>Klik titik pertama, klik dua kali titik terakhir, atau tekan Enter untuk menutup area.</li>
               <li>Garis tidak boleh saling memotong; titik yang membuat garis memotong tidak akan ditambahkan.</li>
@@ -313,8 +315,9 @@ export function AreaManager({
             {mapError}
           </div>
         )}
+        <PlaceSearch map={map} lib={lib} className="absolute top-3 left-3 z-20" />
         {busy && (
-          <div className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-background/95 px-3 py-1.5 text-xs font-medium shadow ring-1 ring-foreground/10">
+          <div className="pointer-events-none absolute top-3 right-3 z-10 hidden lg:block rounded-full bg-background/95 px-3 py-1.5 text-xs font-medium shadow ring-1 ring-foreground/10">
             {mode.kind === 'drawing' ? 'Mode gambar: klik titik-titik sudut area' : 'Geser titik sudut untuk mengubah bentuk'}
           </div>
         )}
